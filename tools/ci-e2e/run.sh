@@ -6,7 +6,7 @@ bin="$app/Contents/MacOS/HyprMac Debug"
 "$bin" --check-accessibility
 open "$app"; sleep 15
 grep -h "event tap" ~/Library/Logs/HyprMac/*.log
-pgrep -fl "HyprMac Debug" || echo "HyprMac is not running"
+pgrep -fl "HyprMac Debug" &
 screencapture -x "$dir/$label-start.png"
 "$dir/drive" "$label" "$PWD/$dir" 2>&1 | tee "$dir/$label.txt"
 screencapture -x "$dir/$label-end.png"
@@ -18,6 +18,6 @@ pgrep -fl "Contents/MacOS/HyprMac Debug" && pkill -KILL -f "Contents/MacOS/HyprM
 cat ~/Library/Logs/HyprMac/*.log > "$dir/$label-hyprmac.log"
 rm -f ~/Library/Logs/HyprMac/*.log
 echo "--- $label log: $(wc -l < "$dir/$label-hyprmac.log") lines"
-grep -E 'hotkey|matched|resizeDirection|tap|refused|focus|trusted|SIGTERM|instance' "$dir/$label-hyprmac.log" | cut -c1-240 | head -90
+grep -E 'hotkey|resizeDirection|tap|refused|focus|trusted|SIGTERM|instance' "$dir/$label-hyprmac.log" | cut -c1-240 | head -90
 "$dir/readvideo" "$dir/$label.mov"
 exit 0

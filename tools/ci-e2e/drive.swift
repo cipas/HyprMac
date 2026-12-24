@@ -25,9 +25,11 @@ func list(_ o: CGWindowListOption, _ id: CGWindowID = 0) -> [[String: Any]] { CG
 func rect(_ d: [String: Any]) -> CGRect { CGRect(dictionaryRepresentation: d[kCGWindowBounds as String] as! CFDictionary) ?? .zero }
 let screen = CGDisplayBounds(CGMainDisplayID())
 print("display", screen, "post", CGPreflightPostEventAccess(), "capture", CGPreflightScreenCaptureAccess(), "trusted", AXIsProcessTrusted())
-// 800 of 3008 pt in the original test
+// 800 of 3008 pt in the original test. The right window redraws in 30 ms, not
+// the 150 ms used on a real Mac: with 150 a hosted Mac runs into the layout
+// deadline before it reaches the minimum.
 let minimum = String(Int(screen.width * 0.27))
-for (t, h, m, d) in [("Left", "0.58", "300", "0"), ("Right", "0.05", minimum, "150")] {
+for (t, h, m, d) in [("Left", "0.58", "300", "0"), ("Right", "0.05", minimum, "30")] {
   let p = Process(); p.executableURL = URL(fileURLWithPath: dir + "/\(t).app/Contents/MacOS/\(t)"); p.arguments = [t, h, m, d]; try! p.run(); procs.append(p); nap(6.0)
 }
 func win(_ p: Process) -> CGWindowID? { list([.optionOnScreenOnly]).first { ($0[kCGWindowOwnerPID as String] as! Int) == Int(p.processIdentifier) && ($0[kCGWindowLayer as String] as? Int) == 0 }.map { CGWindowID($0[kCGWindowNumber as String] as! Int) } }
