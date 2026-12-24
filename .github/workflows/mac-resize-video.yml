@@ -1,0 +1,73 @@
+name: Resize test on a hosted Mac
+on:
+  push:
+    branches: [ci/mac-resize-video]
+permissions:
+  contents: read
+jobs:
+  resize:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Machine
+        run: sw_vers; xcodebuild -version; system_profiler SPDisplaysDataType; id; ls -l /dev/console
+      - name: Build both versions
+        run: |
+          set -eo pipefail
+          mkdir -p build/e2e
+          git worktree add ../before e091970225a840b8a0884fa9dfcf84a357f15ad6
+          for v in after:. before:../before; do
+            label=${v%%:*}; src=${v#*:}
+            (cd "$src" && xcodebuild -project HyprMac.xcodeproj -scheme "HyprMac Debug" -configuration Debug \
+              -derivedDataPath build/local ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO ENABLE_HARDENED_RUNTIME=NO build | tail -5)
+            mkdir -p "$HOME/apps/$label"
+            cp -R "$src/build/local/Build/Products/Debug/HyprMac Debug.app" "$HOME/apps/$label/"
+            codesign --force --deep --sign - --entitlements HyprMac/HyprMac-Release.entitlements "$HOME/apps/$label/HyprMac Debug.app"
+          done
+      - name: Build the test programs
+        run: |
+          set -e
+          swiftc -O tools/ci-e2e/drive.swift -o build/e2e/drive
+          swiftc -O tools/ci-e2e/dummy.swift -o build/e2e/dummy
+          for t in Left Right; do
+            mkdir -p build/e2e/$t.app/Contents/MacOS
+            cp build/e2e/dummy build/e2e/$t.app/Contents/MacOS/$t
+            plutil -create xml1 build/e2e/$t.app/Contents/Info.plist
+            for kv in CFBundleIdentifier=test.hyprmac.$t CFBundleName=$t CFBundleExecutable=$t CFBundlePackageType=APPL; do
+              plutil -insert "${kv%%=*}" -string "${kv#*=}" build/e2e/$t.app/Contents/Info.plist
+            done
+            codesign --force --sign - build/e2e/$t.app
+          done
+      - name: Permissions
+        run: |
+          bash tools/ci-e2e/grant.sh 0:com.zachgray.HyprMac.debug "1:$PWD/build/e2e/drive" 1:/bin/bash 1:/usr/sbin/screencapture
+          defaults write com.zachgray.HyprMac.debug hasSeenOnboarding -bool true
+          defaults write com.zachgray.HyprMac.debug lastSeenVersion 0.30.1
+      - name: Before (main)
+        timeout-minutes: 5
+        run: bash tools/ci-e2e/run.sh before "$HOME/apps/before/HyprMac Debug.app"
+      - name: After (fix)
+        if: always()
+        timeout-minutes: 5
+        run: bash tools/ci-e2e/run.sh after "$HOME/apps/after/HyprMac Debug.app"
+      - name: Results
+        if: always()
+        run: ls -la build/e2e; head -50 build/e2e/*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resize-${{ matrix.os }}
+          path: |
+            build/e2e/*.mov
+            build/e2e/*.png
+            build/e2e/*.txt
+            build/e2e/*.csv
+            build/e2e/*.log
