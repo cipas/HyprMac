@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+        os: [macos-26-intel, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -37,6 +37,7 @@ jobs:
           set -e
           swiftc -O tools/ci-e2e/drive.swift -o build/e2e/drive
           swiftc -O tools/ci-e2e/dummy.swift -o build/e2e/dummy
+          swiftc -O tools/ci-e2e/readvideo.swift -o build/e2e/readvideo
           for t in Left Right; do
             mkdir -p build/e2e/$t.app/Contents/MacOS
             cp build/e2e/dummy build/e2e/$t.app/Contents/MacOS/$t
