@@ -4,7 +4,8 @@ set -u
 dir=build/e2e; label=$1; app=$2
 bin="$app/Contents/MacOS/HyprMac Debug"
 "$bin" --check-accessibility
-open "$app"; sleep 8
+open "$app"; sleep 15
+grep -h "event tap" ~/Library/Logs/HyprMac/*.log
 pgrep -fl "HyprMac Debug" || echo "HyprMac is not running"
 screencapture -x "$dir/$label-start.png"
 "$dir/drive" "$label" "$PWD/$dir" 2>&1 | tee "$dir/$label.txt"

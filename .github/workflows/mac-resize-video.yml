@@ -9,8 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+        # One machine per build: both share a bundle id, and the second one
+        # launched on the same machine gets no event tap.
+        build: [before, after]
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -19,19 +21,21 @@ jobs:
           persist-credentials: false
       - name: Machine
         run: sw_vers; xcodebuild -version; system_profiler SPDisplaysDataType; id; ls -l /dev/console
-      - name: Build both versions
+      - name: Build ${{ matrix.build }}
+        env:
+          LABEL: ${{ matrix.build }}
         run: |
           set -eo pipefail
-          mkdir -p build/e2e
-          git worktree add ../before e091970225a840b8a0884fa9dfcf84a357f15ad6
-          for v in after:. before:../before; do
-            label=${v%%:*}; src=${v#*:}
-            (cd "$src" && xcodebuild -project HyprMac.xcodeproj -scheme "HyprMac Debug" -configuration Debug \
-              -derivedDataPath build/local ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO ENABLE_HARDENED_RUNTIME=NO build | tail -5)
-            mkdir -p "$HOME/apps/$label"
-            cp -R "$src/build/local/Build/Products/Debug/HyprMac Debug.app" "$HOME/apps/$label/"
-            codesign --force --deep --sign - --entitlements HyprMac/HyprMac-Release.entitlements "$HOME/apps/$label/HyprMac Debug.app"
-          done
+          mkdir -p build/e2e "$HOME/apps/$LABEL"
+          src=.
+          if [[ $LABEL == before ]]; then
+            src=../before
+            git worktree add "$src" e091970225a840b8a0884fa9dfcf84a357f15ad6
+          fi
+          (cd "$src" && git log -1 --format='building %h %s' && xcodebuild -project HyprMac.xcodeproj -scheme "HyprMac Debug" -configuration Debug \
+            -derivedDataPath build/local ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO ENABLE_HARDENED_RUNTIME=NO build | tail -5)
+          cp -R "$src/build/local/Build/Products/Debug/HyprMac Debug.app" "$HOME/apps/$LABEL/"
+          codesign --force --deep --sign - --entitlements HyprMac/HyprMac-Release.entitlements "$HOME/apps/$LABEL/HyprMac Debug.app"
       - name: Build the test programs
         run: |
           set -e
@@ -52,20 +56,16 @@ jobs:
           bash tools/ci-e2e/grant.sh 0:com.zachgray.HyprMac.debug "1:$PWD/build/e2e/drive" 1:/bin/bash 1:/usr/sbin/screencapture
           defaults write com.zachgray.HyprMac.debug hasSeenOnboarding -bool true
           defaults write com.zachgray.HyprMac.debug lastSeenVersion 0.30.1
-      - name: Before (main)
-        timeout-minutes: 5
-        run: bash tools/ci-e2e/run.sh before "$HOME/apps/before/HyprMac Debug.app"
-      - name: After (fix)
-        if: always()
-        timeout-minutes: 5
-        run: bash tools/ci-e2e/run.sh after "$HOME/apps/after/HyprMac Debug.app"
+      - name: Resize test
+        timeout-minutes: 8
+        run: bash tools/ci-e2e/run.sh ${{ matrix.build }} "$HOME/apps/${{ matrix.build }}/HyprMac Debug.app"
       - name: Results
         if: always()
         run: ls -la build/e2e; head -50 build/e2e/*.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resize-${{ matrix.os }}
+          name: resize-${{ matrix.build }}
           path: |
             build/e2e/*.mov
             build/e2e/*.png

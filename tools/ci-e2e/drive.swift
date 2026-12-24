@@ -28,11 +28,13 @@ print("display", screen, "post", CGPreflightPostEventAccess(), "capture", CGPref
 // 800 of 3008 pt in the original test
 let minimum = String(Int(screen.width * 0.27))
 for (t, h, m, d) in [("Left", "0.58", "300", "0"), ("Right", "0.05", minimum, "150")] {
-  let p = Process(); p.executableURL = URL(fileURLWithPath: dir + "/\(t).app/Contents/MacOS/\(t)"); p.arguments = [t, h, m, d]; try! p.run(); procs.append(p); nap(2.0)
+  let p = Process(); p.executableURL = URL(fileURLWithPath: dir + "/\(t).app/Contents/MacOS/\(t)"); p.arguments = [t, h, m, d]; try! p.run(); procs.append(p); nap(6.0)
 }
 func win(_ p: Process) -> CGWindowID? { list([.optionOnScreenOnly]).first { ($0[kCGWindowOwnerPID as String] as! Int) == Int(p.processIdentifier) && ($0[kCGWindowLayer as String] as? Int) == 0 }.map { CGWindowID($0[kCGWindowNumber as String] as! Int) } }
 guard let lw = win(procs[0]), let rw = win(procs[1]) else { finish(5, "ABORT: test windows missing") }
 func fr(_ w: CGWindowID) -> CGRect { list([.optionIncludingWindow], w).first.map(rect) ?? .null }
+// a fresh hosted Mac can take a while to tile the second window
+for _ in 0..<40 where fr(lw).maxX > fr(rw).minX + 2 { nap(0.5) }
 print("tiled: L", fr(lw), "R", fr(rw))
 if !(fr(lw).maxX <= fr(rw).minX + 2) { finish(6, "ABORT: not side by side") }
 // click Left so it has focus
